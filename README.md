@@ -1,71 +1,48 @@
 # Capture
 
-A small native macOS screenshot and recording tool with independent app audio and a quick clipboard workflow. It uses a familiar capture toolbar and Apple’s ScreenCaptureKit, with no third-party runtime dependencies in the native app.
+Record a window with audio from a different app, mix in a microphone, then paste the video into a message. Capture takes screenshots and records video of a window, a resizable area or an entire Mac display.
 
-[Watch the real app demo](docs/demo.mp4).
+[![Capture toolbar set to an 844 × 720 area with system audio](docs/toolbar.png)](docs/demo.mp4)
 
-[Download the Mac build](https://github.com/dicnunz/capture/releases/tag/v0.1.0) or build from source below. The prebuilt preview is for Apple silicon, ad-hoc signed, and not Apple notarized.
+[Watch the 38-second demo](docs/demo.mp4) · [Preview release](https://github.com/dicnunz/capture/releases/tag/v0.1.0) · [Recording tests](docs/Verification.md)
 
-## Build and run
+## Build on macOS
 
-Runs on macOS 15 or later. Building requires Xcode 26 or its Command Line Tools, including the macOS 26 SDK and a Swift 6 toolchain. From the repository root:
+Requires macOS 15 or later, Swift 6 and the macOS 26 SDK from Xcode 26 or its Command Line Tools. The native app uses only Apple frameworks.
 
 ```sh
+git clone https://github.com/dicnunz/capture.git
+cd capture
 ./script/build_and_run.sh
 ```
 
-The script builds `outputs/Capture.app` and opens it. Allow **Screen & System Audio Recording** when macOS asks. Microphone permission is requested only when you choose a microphone. The local app bundle is ad-hoc signed; it is not Apple notarized.
+The script builds and opens `outputs/Capture.app`. Grant **Screen & System Audio Recording** when prompted. Capture requests microphone permission only when you record with a microphone.
 
-## Capture
+The demo and Apple silicon download are from **v0.1.0**, an ad hoc signed preview without Apple notarization. That version can switch targets when a window closes or a display disconnects. The current source requires a new selection in either case.
+
+## Record or copy
+
+Open the toolbar with **Control + Command + Shift + 5**. Choose **Screen**, **Window** or **Area**. Audio can come from the system, a microphone or one app, including **all of its windows and tabs**. Choose **Add microphone** for narration or **Off** for silent video.
 
 | Action | Shortcut or gesture |
 | --- | --- |
-| Open or dismiss the toolbar; stop and save a recording | **Control–Command–Shift–5** |
-| Copy a screenshot; stop and copy a recording | **Control–Command–Shift–C** |
 | Select an area | Drag, then move the selection or resize its edges |
-| Save the selected area | **Return** |
-| Copy the selected area without saving a file | **Command–C** |
-| Record the selected area | **Command–R** |
-| Capture a window | Choose Window, hover a window, then click to save |
-| Record a window | Choose Window, hover a window, then **Command–R** |
-| Copy from the result preview | **Command–C** |
-| Open the result in its default app | **Return** |
+| Save a screenshot | Return for a screen or area, or click the highlighted window |
+| Copy a screenshot without writing a file | ⌘C in the selector or toolbar |
+| Start recording | ⌘R in the toolbar or while selecting an area or window |
+| Stop and save | ⌃⌘⇧5 |
+| Stop and copy the video file | ⌃⌘⇧C |
+| Copy or open the preview | ⌘C or Return |
+| Cancel a selection or countdown | Esc |
 
-**Escape** dismisses the toolbar or selector and cancels a countdown. Options contains capture delay, recording cursor/click controls, and quality. The selected area and audio source are remembered.
+Saved captures go to `~/Movies/Captures`. **Stop and Copy** puts the MP4 in a temporary cache so it can be pasted as a file. To keep it, choose **Preview Last Capture** in the menu bar and then **Save**. Capture cleans up files older than seven days at launch, except the one still on the clipboard.
 
-Screenshots copied directly to the clipboard create no file. Saved captures go to `~/Movies/Captures`. Stop-and-copy recordings use a temporary cache so their clipboard file stays readable, without creating a Movies file. Save a permanent copy when you need one; cache files older than seven days may be removed, except the file currently referenced by the clipboard.
+## How it works
 
-## Audio and quality
+[CaptureEngine.swift](Sources/Capture/CaptureEngine.swift) uses separate ScreenCaptureKit streams for the picture and app or system audio. Changing the capture area leaves the audio filter intact. When you add a microphone, Capture mixes both tracks into stereo AAC at 48 kHz and copies the compressed video without re-encoding it.
 
-Choose **Off**, **System audio**, **Microphone only**, or one running app independently of the screen, window, or area being recorded. App audio includes that app’s **entire audio output, including other windows and tabs**. You can add a selected microphone to system or app audio; the finished recording combines both into one playable audio track.
+Screenshots are native-size PNGs. **High quality** records SDR HEVC at up to 60 fps. **Compatible** uses H.264 at up to 30 fps. Actual frame delivery depends on screen updates and hardware.
 
-- Screenshots: lossless PNG at native pixel dimensions. On macOS 26, screenshots preserve the display’s color space.
-- High quality recording: native dimensions, SDR HEVC, up to 60 fps.
-- Compatible recording: native dimensions, SDR H.264, up to 30 fps.
-- Audio: 48 kHz AAC, with 320 kbps target bitrate for system/app audio and 192 kbps for a microphone. Combined audio uses a stereo mix.
+Run `./script/test.sh` to check target selection and mix two tracks from the demo without screen or microphone access. Use `./script/build_and_run.sh --build-only` to build the app without launching it.
 
-Actual frame delivery depends on screen updates and hardware. Capture does not currently offer HDR recording or screenshots, annotation, scrolling capture, or a video editor.
-
-## Scope and references
-
-Capture focuses on a familiar native capture flow, explicit audio sources, and copying results quickly. [QuickRecorder](https://github.com/lihaoyun6/QuickRecorder) already offers a broader ScreenCaptureKit recorder; [CleanShot X](https://cleanshot.com/features) provides a mature capture, editing, and sharing workflow; [Shottr](https://shottr.cc/) specializes in screenshots and annotation; [OBS](https://obsproject.com/kb/macos-desktop-audio-capture-guide) already supports independent app audio. This project does not claim better overall capability or benchmarked image quality than those tools.
-
-The interaction reference is [Apple’s screenshot flow](https://support.apple.com/en-us/102646) and [screen recording flow](https://support.apple.com/en-us/102618). Apple already supports lossless SDR PNG and HDR capture on supported macOS 26 models. Sources accessed 2026-10-10.
-
-## Local demo playground
-
-`outputs/playground/index.html` provides local Waves/Fog backgrounds, a soft test tone, and real clipboard/file previews for recording demonstrations. It makes no external network requests and uploads nothing. Its motion libraries are separate from the native app and retain their MIT notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## Release verification
-
-The local release checks and measured audio isolation are recorded in [Verification](docs/Verification.md).
-
-Before publishing a build, verify the exact source revision with all of these:
-
-- A clean build and real native screen, window, and area flows, including selection, Escape, and global shortcuts.
-- A valid playable demo recorded with the app, with actual screenshot and recording results shown.
-- Clipboard-only screenshots create no file; copied recordings remain pasteable without a permanent Movies file.
-- Two distinguishable audio sources demonstrate that app capture includes the selected source and excludes the other; combined microphone audio plays normally.
-- Recordings survive stopping, quitting, and a failed save or audio postprocess.
-
-Capture’s original code is [MIT licensed](LICENSE).
+The [local demo playground](outputs/playground/) provides a test tone and moving backgrounds. Its [third-party libraries](THIRD_PARTY_NOTICES.md) are separate from the [MIT-licensed](LICENSE) app.

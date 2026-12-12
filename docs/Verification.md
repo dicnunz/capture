@@ -1,29 +1,53 @@
-# Local verification
+# Capture verification
 
-Tested on macOS 26.6.2 on October 10, 2026. The native release executable is 1,364,144 bytes, approximately 1.4 MB. Native builds, app launch, and screen/system audio permission passed.
+## Current source
 
-The current capture-engine run is recorded in the local `work/verification-v2/media-analysis.json`. Three lossless PNGs loaded and fully decoded: area and window at 1280 × 724, screen at 3420 × 2224. All retained a Display P3 profile. Five HEVC recordings fully decoded with ffmpeg and retained native dimensions:
+The [selection tests](../Tests/CaptureTests/CaptureSelectionTests.swift) feed synthetic window and display IDs to the toolbar’s selection logic. They check what happens when a target disappears, the list changes order or the user switches screens.
+
+The [mixer test](../Tests/CaptureTests/AudioMixTests.swift) makes a one-second MP4 using the demo’s test tone on two tracks. One plays during the first half and the other during the second. The production mixer must produce one 48 kHz stereo AAC track with sound in both halves and preserve the compressed video bytes. This tests mixing after capture. Live app isolation requires separate checks.
+
+The tests need no screen, microphone or clipboard access.
+
+```sh
+./script/test.sh
+./script/build_and_run.sh --build-only
+codesign --verify --strict outputs/Capture.app
+```
+
+For a live check, choose a window, close it, then reopen the toolbar. **Window** should show **Choose a window**. Pressing Return should prompt you to choose an open window. Repeat with a disconnected display and confirm that a saved area never moves to another screen.
+
+Before distributing a new build, also repeat the live checks below on that revision. Check screen, window and area selection, cancellation, shortcuts, clipboard pastes, simultaneous audio sources and recovery after a failed save or mix. Confirm the ZIP matches the tested app and record a fresh demo.
+
+## Preview release v0.1.0
+
+The following measurements come from the [October 10, 2026 build](https://github.com/dicnunz/capture/tree/v0.1.0) on macOS 26.6.2. The preview predates the selection tests and fix. The [demo](demo.mp4) is an edited recording of the native app and its output.
+
+Three screenshots decoded as lossless PNGs with Display P3 profiles. Area and window captures were 1280 × 724, and the full display was 3420 × 2224. All five HEVC recordings decoded with FFmpeg at their native dimensions.
 
 | Recording | Dimensions | Video duration |
 | --- | --- | --- |
-| Audio Off | 1280 × 724 | 3.298 s |
+| Audio off | 1280 × 724 | 3.298 s |
 | System audio | 1280 × 724 | 3.397 s |
 | Selected app audio | 1280 × 724 | 3.430 s |
 | Window | 1280 × 724 | 2.110 s |
 | Screen | 3420 × 2224 | 1.988 s |
 
-High quality requested up to 60 fps; measured frame delivery remained within that limit and varied with screen updates. Earlier H.264 recordings fully decoded. Current Compatible mode requests up to 30 fps at native dimensions; the latest five-file run above exercised HEVC.
+### Audio isolation and mixing
 
-Two separate native audio fixtures emitted 660 Hz and 1120 Hz simultaneously. System audio contained both. Selected-app capture retained 660 Hz and suppressed 1120 Hz by 111.9 dB in the measured one-second segment. The isolation value describes this controlled fixture and segment. Audio Off had no audio track. System/app captures had one stereo AAC track at 48 kHz. The encoder targets 320 kbps; simple test tones produced lower actual bitrates.
+Two native apps played simultaneous tones at 660 Hz and 1120 Hz. System capture contained both. Selecting the first app retained the 660 Hz tone and suppressed the 1120 Hz tone by 111.9 dB in one measured second. This figure applies only to that fixture and segment. Audio off produced no audio track. App and system captures each produced one 48 kHz stereo AAC track.
 
-The controlled two-track mixing test produced one stereo AAC 48 kHz track, retained both fixture sources, and preserved the compressed HEVC video byte-for-byte. Its proof is retained locally in `work/mix-test-proof.txt`.
+Mixing two test tracks preserved both sources and the compressed HEVC video bytes. A live microphone test produced a 1688 × 1440 HEVC video track lasting 26.1967 seconds and a 48 kHz stereo AAC track lasting 26.1971 seconds. FFmpeg decoded the file. A forced mixing failure preserved the original video with separate audio tracks.
 
-Live microphone permission was subsequently approved and the native microphone recording path passed. `~/Movies/Captures/Capture 2026-10-10 at 12.39.22 772B.mp4` contained 1688 × 1440 HEVC at 60 fps, a 26.1967-second video track, and one stereo AAC 48 kHz track lasting 26.1971 seconds. Full ffmpeg decoding passed. The native result preview played the video, Open launched it in QuickTime, and Command + C copied it from the preview.
+### Clipboard and recording lifecycle
 
-Direct screenshot copying and an actual image paste into native TextEdit passed. The native toolbar and area state were inspected live; region move/resize geometry passed six checks. Shortcut registration succeeded, and the current source includes both Carbon global handlers and a foreground event fallback.
+- A 1576 × 1096 area screenshot pasted into TextEdit without creating a file in Movies.
+- A video copied from the area selector pasted into Finder with a matching SHA-256 hash. The copy created no additional file in Movies.
+- Quitting during a 10.76-second window recording saved a playable HEVC/AAC MP4 before exit.
+- A separate stream recorded the toolbar for the demo while the area recording excluded it. Both 1412 × 1440 HEVC/AAC files decoded successfully.
+- Preview playback, Open in QuickTime, window selection and cancellation, and foreground shortcuts passed. The archive’s 1,364,144-byte Apple silicon executable passed strict code signature verification.
 
-The workflow provides file-free direct screenshot copying and cache-backed stop-and-copy video without a permanent Movies file. Cache cleanup preserves the currently referenced clipboard file and otherwise removes entries older than seven days. Live area resize produced a 1576 × 1096 clipboard PNG; direct screenshot copying left the Movies file list unchanged. Window selector cancellation and an accessible window selection into preview passed. Foreground Control + Command + Shift +5 stopped into preview; Control + Command + Shift + C stopped and copied video from the area selector. The copied video pasted into Finder with a matching SHA-256 hash and no additional Movies file. Quitting during a 10.76-second window recording finalized and saved a readable HEVC/AAC MP4, and the app then exited. Forced mixing failure retained a finalized video and surfaced the error. A second display, long recordings, and physical global shortcut delivery from another app have not been exercised.
+The five-file run used HEVC. Earlier H.264 files decoded successfully. The release checks did not exercise a second physical display, long recordings or shortcut delivery from another foreground app.
 
-A final exclusion regression check recorded the native toolbar inside an independent self-demo while normal area recordings omitted it. Both fresh HEVC/AAC outputs at 1412 × 1440 fully decoded. The second recording was copied to the clipboard cache, with no matching file in Movies. The full native preview played the first recording. The release ZIP was checked against the current executable and strict code-signature verification passed.
+## Implementation references
 
-Primary references: [Apple audio filtering](https://developer.apple.com/videos/play/wwdc2022/10155/), [Apple microphone capture](https://developer.apple.com/videos/play/wwdc2024/10088/), [Apple capture sample](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos), and [Nonstrict’s recording example](https://github.com/nonstrict-hq/ScreenCaptureKit-Recording-example). Sources accessed 2026-10-10. The native application uses Apple frameworks; vendored MIT motion libraries belong only to the local demo playground.
+[Apple’s capture sample](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos), [audio filtering](https://developer.apple.com/videos/play/wwdc2022/10155/), [microphone capture](https://developer.apple.com/videos/play/wwdc2024/10088/) and [Nonstrict’s recording example](https://github.com/nonstrict-hq/ScreenCaptureKit-Recording-example).

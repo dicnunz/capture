@@ -8,6 +8,6 @@ let package = Package(
         .linkedFramework("AppKit"), .linkedFramework("SwiftUI"),
         .linkedFramework("ScreenCaptureKit"), .linkedFramework("AVFoundation"),
         .linkedFramework("Carbon")
-    ])],
+    ]), .testTarget(name: "CaptureTests", dependencies: ["Capture"])],
     swiftLanguageModes: [.v5]
 )

@@ -17,8 +17,8 @@ extension AppDelegate {
             }
             demoRect = rectangle
             let local = rectangle.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-            model.selectedDisplayID = display.displayID
-            model.region = local
+            model.selection.displayID = display.displayID
+            model.selection.region = local
             model.mode = .region
             var settings = CaptureOptions()
             settings.quality = .original

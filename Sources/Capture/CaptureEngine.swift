@@ -438,14 +438,17 @@ private final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @
             }
         }
         if audio != nil, microphoneAudio != nil {
-            do { try await Self.mixAudioTracks(at: url) }
+            do { try await AudioMixTransfer.mixTracks(at: url) }
             catch {
                 throw CaptureFailure(message: "Video saved to \(url.path) with separate audio tracks, but the microphone and app audio could not be combined: \(error.localizedDescription)")
             }
         }
     }
+}
 
-    private static func mixAudioTracks(at url: URL) async throws {
+// AVFoundation marks these objects non-Sendable. All mutable transfer work belongs to one serial queue.
+final class AudioMixTransfer: @unchecked Sendable {
+    static func mixTracks(at url: URL) async throws {
         let asset = AVURLAsset(url: url)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         guard audioTracks.count > 1 else { return }
@@ -487,10 +490,7 @@ private final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, @
         try await AudioMixTransfer(reader: reader, writer: writer, pairs: pairs).run()
         _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
     }
-}
 
-// AVFoundation marks these objects non-Sendable. All mutable transfer work belongs to this one serial queue.
-private final class AudioMixTransfer: @unchecked Sendable {
     private let reader: AVAssetReader
     private let writer: AVAssetWriter
     private let pairs: [(AVAssetReaderOutput, AVAssetWriterInput)]
@@ -498,13 +498,13 @@ private final class AudioMixTransfer: @unchecked Sendable {
     private var finished = Set<Int>()
     private var ended = false
 
-    init(reader: AVAssetReader, writer: AVAssetWriter, pairs: [(AVAssetReaderOutput, AVAssetWriterInput)]) {
+    private init(reader: AVAssetReader, writer: AVAssetWriter, pairs: [(AVAssetReaderOutput, AVAssetWriterInput)]) {
         self.reader = reader
         self.writer = writer
         self.pairs = pairs
     }
 
-    func run() async throws {
+    private func run() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             for index in pairs.indices {
                 pairs[index].1.requestMediaDataWhenReady(on: queue) { [self] in

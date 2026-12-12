@@ -33,13 +33,12 @@ final class CaptureModel: ObservableObject {
     @Published var windows: [SCWindow] = []
     @Published var applications: [SCRunningApplication] = []
     @Published var microphoneDevices: [AVCaptureDevice] = []
-    @Published var selectedDisplayID: CGDirectDisplayID = CGMainDisplayID()
-    @Published var selectedWindowID: CGWindowID = 0
-    @Published var region: CGRect? {
+    @Published var selection = CaptureSelection(displayID: CGMainDisplayID()) {
         didSet {
-            if let region {
+            if let region = selection.region, let displayID = selection.displayID,
+               region != oldValue.region || displayID != oldValue.displayID {
                 UserDefaults.standard.set([region.origin.x, region.origin.y, region.width, region.height], forKey: "captureArea")
-                UserDefaults.standard.set(Int(selectedDisplayID), forKey: "areaDisplay")
+                UserDefaults.standard.set(Int(displayID), forKey: "areaDisplay")
             }
         }
     }
@@ -106,16 +105,15 @@ final class CaptureModel: ObservableObject {
                     $0.processID != ProcessInfo.processInfo.processIdentifier && !$0.applicationName.isEmpty &&
                     NSRunningApplication(processIdentifier: $0.processID)?.activationPolicy == .regular
                 }.sorted { $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending }
-                if !displays.contains(where: { $0.displayID == selectedDisplayID }), let first = displays.first { selectedDisplayID = first.displayID; region = nil }
-                if !windows.contains(where: { $0.windowID == selectedWindowID }) { selectedWindowID = windows.first?.windowID ?? 0 }
+                selection.refresh(displays: displays.map(\.displayID), windows: windows.map(\.windowID))
                 if !restoredPreferences {
                     restoredPreferences = true
                     if let values = UserDefaults.standard.array(forKey: "captureArea") as? [Double], values.count == 4 {
                         let savedDisplay = CGDirectDisplayID(UserDefaults.standard.integer(forKey: "areaDisplay"))
                         if let display = displays.first(where: { $0.displayID == savedDisplay }) {
-                            selectedDisplayID = savedDisplay
+                            selection.displayID = savedDisplay
                             let saved = CGRect(x: values[0], y: values[1], width: values[2], height: values[3]).intersection(CGRect(origin: .zero, size: display.frame.size))
-                            if !saved.isNull && saved.width >= 16 && saved.height >= 16 { region = saved }
+                            if !saved.isNull && saved.width >= 16 && saved.height >= 16 { selection.region = saved }
                         }
                     }
                     let preference = UserDefaults.standard.string(forKey: "audioSource") ?? "system"
@@ -137,27 +135,15 @@ final class CaptureModel: ObservableObject {
         }
     }
 
-    func target() throws -> CaptureTarget {
-        switch mode {
-        case .display: return .display(selectedDisplayID)
-        case .window:
-            guard selectedWindowID != 0 else { throw UserError("Choose an open window first.") }
-            return .window(selectedWindowID)
-        case .region:
-            guard let region else { throw UserError("Choose an area first.") }
-            return .region(displayID: selectedDisplayID, rect: region)
-        }
-    }
-
     func chooseRegion() {
         guard !isBusy, !isRecording, !isSelectingArea else { return }
         let cursorScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
         let screen = cursorScreen ?? NSScreen.screens.first {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == selectedDisplayID
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == selection.displayID
         } ?? NSScreen.main
         guard let screen else { status = "No display is connected"; return }
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
-        if displayID != selectedDisplayID { selectedDisplayID = displayID; region = nil }
+        selection.displayID = displayID
         hidePanel?()
         let selector = SelectionOverlay()
         overlay = selector
@@ -165,7 +151,7 @@ final class CaptureModel: ObservableObject {
             guard let self else { return }
             self.overlay = nil
             self.pendingAction = nil
-            self.region = result
+            self.selection.region = result
             self.mode = .region
             self.copyScreenshot()
         }
@@ -173,15 +159,15 @@ final class CaptureModel: ObservableObject {
             guard let self else { return }
             self.overlay = nil
             self.pendingAction = nil
-            self.region = result
+            self.selection.region = result
             self.mode = .region
             self.beginRecording()
         }
-        selector.select(on: screen, initial: region) { [weak self] result in
+        selector.select(on: screen, initial: selection.region) { [weak self] result in
             guard let self else { return }
             self.overlay = nil
             if let result {
-                self.region = result
+                self.selection.region = result
                 self.mode = .region
                 self.status = "\(Int(result.width)) × \(Int(result.height)) • Return to capture • ⌘C to copy"
                 let action = self.pendingAction
@@ -239,14 +225,14 @@ final class CaptureModel: ObservableObject {
         selector.onCopy = { [weak self] identifier in
             guard let self else { return }
             self.windowOverlay = nil
-            self.selectedWindowID = identifier
+            self.selection.windowID = identifier
             self.mode = .window
             self.copyScreenshot()
         }
         selector.onRecord = { [weak self] identifier in
             guard let self else { return }
             self.windowOverlay = nil
-            self.selectedWindowID = identifier
+            self.selection.windowID = identifier
             self.mode = .window
             self.beginRecording()
         }
@@ -254,7 +240,7 @@ final class CaptureModel: ObservableObject {
             guard let self else { return }
             self.windowOverlay = nil
             if let identifier {
-                self.selectedWindowID = identifier
+                self.selection.windowID = identifier
                 self.mode = .window
                 self.status = "Window selected • Return to capture • ⌘C to copy"
                 self.captureScreenshot()
@@ -265,7 +251,7 @@ final class CaptureModel: ObservableObject {
     }
     private func performScreenshot(copyOnly: Bool) {
         guard !isBusy, !isRecording, !isSelectingArea else { return }
-        if mode == .region && region == nil {
+        if mode == .region && selection.region == nil {
             pendingAction = { [weak self] in self?.performScreenshot(copyOnly: copyOnly) }
             chooseRegion(); return
         }
@@ -273,7 +259,7 @@ final class CaptureModel: ObservableObject {
             isBusy = true
             status = copyOnly ? "Copying screenshot…" : "Capturing screenshot…"
             do {
-                let selected = try target()
+                let selected = try selection.target(for: mode)
                 try await beforeCapture()
                 if copyOnly {
                     let image = try await engine.screenshotImage(selected, options: options)
@@ -312,7 +298,7 @@ final class CaptureModel: ObservableObject {
     }
     private func beginRecording() {
         guard !isBusy, !isSelectingArea else { return }
-        if mode == .region && region == nil {
+        if mode == .region && selection.region == nil {
             pendingAction = { [weak self] in self?.beginRecording() }
             chooseRegion(); return
         }
@@ -325,7 +311,7 @@ final class CaptureModel: ObservableObject {
                     status = "Approve microphone access to record"
                     guard await AVCaptureDevice.requestAccess(for: .audio) else { throw UserError("Allow microphone access in Privacy & Security → Microphone.") }
                 }
-                let selected = try target()
+                let selected = try selection.target(for: mode)
                 let url = try makeURL("mp4", temporary: true)
                 try await beforeCapture()
                 try await engine.startRecording(selected, audio: audio, to: url, options: options)

@@ -107,7 +107,7 @@ struct ToolbarView: View {
         Button {
             model.mode = mode
             if mode == .window { model.chooseWindow() }
-            else if mode == .region && model.region == nil { model.chooseRegion() }
+            else if mode == .region && model.selection.region == nil { model.chooseRegion() }
         } label: {
             VStack(spacing: 5) {
                 Image(systemName: symbol)
@@ -137,25 +137,25 @@ struct ToolbarView: View {
             Menu {
                 ForEach(model.displays, id: \.displayID) { display in
                     Button {
-                        model.selectedDisplayID = display.displayID
+                        model.selection.displayID = display.displayID
                     } label: {
-                        checkedLabel(displayName(display.displayID), checked: model.selectedDisplayID == display.displayID)
+                        checkedLabel(displayName(display.displayID), checked: model.selection.displayID == display.displayID)
                     }
                 }
             } label: {
-                menuLabel(displayName(model.selectedDisplayID), symbol: "display")
+                menuLabel(model.selection.displayID.map(displayName) ?? "Choose a display", symbol: "display")
             }
             .menuStyle(.borderlessButton)
             .help("Choose the display to capture")
         case .window:
             Button(action: model.chooseWindow) {
-                menuLabel(model.windows.first(where: { $0.windowID == model.selectedWindowID }).map { "\(windowName($0)) · Change" } ?? "Choose a window", symbol: "macwindow", chevron: false)
+                menuLabel(model.windows.first(where: { $0.windowID == model.selection.windowID }).map { "\(windowName($0)) · Change" } ?? "Choose a window", symbol: "macwindow", chevron: false)
             }
             .buttonStyle(.plain)
             .help("Click a window to capture")
         case .region:
             Button(action: model.chooseRegion) {
-                menuLabel(model.region.map { "\(Int($0.width)) × \(Int($0.height)) · Change" } ?? "Select an area", symbol: "viewfinder", chevron: false)
+                menuLabel(model.selection.region.map { "\(Int($0.width)) × \(Int($0.height)) · Change" } ?? "Select an area", symbol: "viewfinder", chevron: false)
             }
             .buttonStyle(.plain)
             .help("Drag to select a capture area")
