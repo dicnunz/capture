@@ -1,0 +1,27 @@
+name: Build and test Capture
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test target selection and audio mixing
+        run: ./script/test.sh
+      - name: Build and check the app without launching it
+        env:
+          CAPTURE_CONFIGURATION: release
+        run: |
+          ./script/build_and_run.sh --build-only
+          plutil -lint outputs/Capture.app/Contents/Info.plist
+          codesign --verify --strict --verbose=2 outputs/Capture.app

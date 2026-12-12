@@ -6,7 +6,7 @@ The [selection tests](../Tests/CaptureTests/CaptureSelectionTests.swift) feed sy
 
 The [mixer test](../Tests/CaptureTests/AudioMixTests.swift) makes a one-second MP4 using the demo’s test tone on two tracks. One plays during the first half and the other during the second. The production mixer must produce one 48 kHz stereo AAC track with sound in both halves and preserve the compressed video bytes. This tests mixing after capture. Live app isolation requires separate checks.
 
-The tests need no screen, microphone or clipboard access.
+The [macOS workflow](../.github/workflows/check.yml) runs these tests, builds the release configuration and checks the bundle signature. It requires no screen, microphone or clipboard access. Live recording and permission prompts need a separate manual check.
 
 ```sh
 ./script/test.sh

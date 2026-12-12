@@ -4,7 +4,7 @@ Record a window with audio from a different app, mix in a microphone, then paste
 
 [![Capture toolbar set to an 844 × 720 area with system audio](docs/toolbar.png)](docs/demo.mp4)
 
-[Watch the 38-second demo](docs/demo.mp4) · [Preview release](https://github.com/dicnunz/capture/releases/tag/v0.1.0) · [Recording tests](docs/Verification.md)
+[Watch the 38-second demo](docs/demo.mp4) · [Recording tests](docs/Verification.md) · [macOS builds](https://github.com/dicnunz/capture/actions/workflows/check.yml)
 
 ## Build on macOS
 
@@ -18,7 +18,7 @@ cd capture
 
 The script builds and opens `outputs/Capture.app`. Grant **Screen & System Audio Recording** when prompted. Capture requests microphone permission only when you record with a microphone.
 
-The demo and Apple silicon download are from **v0.1.0**, an ad hoc signed preview without Apple notarization. That version can switch targets when a window closes or a display disconnects. The current source requires a new selection in either case.
+The demo and [Apple silicon preview](https://github.com/dicnunz/capture/releases/tag/v0.1.0) are from **v0.1.0**, an ad hoc signed build without Apple notarization. That version can switch targets when a window closes or a display disconnects. The current source requires a new selection in either case.
 
 ## Record or copy
 
